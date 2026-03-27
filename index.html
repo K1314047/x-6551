@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twitter Watchlist</title>
+  <style>
+    :root {
+      --bg: #e9edf2;
+      --panel: #fbfcfe;
+      --panel-2: #ffffff;
+      --line: #dde5ee;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --hover: #f4f7fb;
+      --active: #e8f0fb;
+      --brand: #2563eb;
+      --danger: #b42318;
+      --shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background: linear-gradient(135deg,#eef3f8,#dce7f2); color: var(--text); }
+    body { overflow: hidden; }
+    .shell { position: fixed; inset: 0; padding: 18px; }
+    .app { width: 100%; height: 100%; background: rgba(255,255,255,0.72); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.45); border-radius: 20px; box-shadow: var(--shadow); display: grid; grid-template-rows: 64px 56px 1fr 38px; overflow: hidden; }
+    .topbar,.footer { display:flex; align-items:center; justify-content:space-between; padding:0 18px; background:rgba(255,255,255,0.72); }
+    .topbar { border-bottom:1px solid var(--line); }
+    .footer { border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+    .title-wrap { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .title { font-size:18px; font-weight:700; }
+    .subtitle { font-size:12px; color:var(--muted); }
+    .actions { display:flex; gap:10px; align-items:center; }
+    .btn, .input { border:1px solid var(--line); border-radius:12px; background:#fff; height:40px; padding:0 14px; font-size:14px; color:var(--text); }
+    .btn { cursor:pointer; font-weight:600; }
+    .btn.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .btn:hover { filter: brightness(0.98); }
+    .toolbar { display:grid; grid-template-columns: 220px 220px 1fr; gap:12px; padding:8px 18px; border-bottom:1px solid var(--line); background:rgba(247,250,253,0.82); }
+    .content { min-height:0; display:grid; grid-template-columns: 280px 420px 1fr; }
+    .col { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--panel-2); }
+    .col + .col { border-left:1px solid var(--line); }
+    .col-head { height:44px; display:flex; align-items:center; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--line); background:#f9fbfd; font-size:13px; color:var(--muted); }
+    .list { flex:1; min-height:0; overflow:auto; }
+    .list::-webkit-scrollbar, .detail-body::-webkit-scrollbar { width: 10px; }
+    .list::-webkit-scrollbar-thumb, .detail-body::-webkit-scrollbar-thumb { background: rgba(100,116,139,.28); border-radius: 999px; }
+    .user-item, .tweet-item { padding: 14px; border-bottom:1px solid #edf2f7; cursor:pointer; transition:.15s ease; }
+    .user-item:hover, .tweet-item:hover { background: var(--hover); }
+    .user-item.active, .tweet-item.active { background: var(--active); }
+    .user-handle { font-size:14px; font-weight:700; color:#1f2937; }
+    .user-meta, .tweet-meta { font-size:12px; color:var(--muted); margin-top:6px; }
+    .tweet-text, .detail-text { white-space:pre-wrap; word-break:break-word; line-height:1.65; }
+    .tweet-text { font-size:14px; color:#374151; margin-top:8px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .detail-empty, .loading, .error, .empty { padding: 18px; font-size: 14px; color: var(--muted); }
+    .error { color: var(--danger); }
+    .detail-pane { min-height:0; display:flex; flex-direction:column; }
+    .detail-head { padding:16px 18px 12px; border-bottom:1px solid var(--line); background:#f9fbfd; }
+    .detail-name { font-size:18px; font-weight:700; }
+    .detail-handle, .detail-time { font-size:13px; color:var(--muted); margin-top:6px; }
+    .detail-body { flex:1; min-height:0; overflow:auto; padding:18px; }
+    .detail-text { font-size:15px; color:#1f2937; }
+    .detail-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+    .chip { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; background:#eff5ff; border-radius:999px; color:#274c92; font-size:12px; }
+    a.link { color: var(--brand); text-decoration: none; }
+    a.link:hover { text-decoration: underline; }
+    @media (max-width: 1100px) {
+      body { overflow:auto; }
+      .shell { position: static; min-height: 100vh; }
+      .app { height: auto; min-height: calc(100vh - 36px); grid-template-rows:64px auto auto 38px; }
+      .toolbar { grid-template-columns: 1fr; }
+      .content { grid-template-columns: 1fr; }
+      .col + .col { border-left: none; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="app">
+      <div class="topbar">
+        <div class="title-wrap">
+          <div class="title" id="appTitle">Twitter Watchlist</div>
+          <div class="subtitle" id="appSubtitle">Vercel 前端 + 本机 twitter-cli 后端</div>
+        </div>
+        <div class="actions">
+          <button class="btn" id="refreshCurrentBtn">刷新当前博主</button>
+          <button class="btn primary" id="refreshUsersBtn">重新加载博主列表</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <input class="input" id="apiBaseInput" placeholder="API 地址" />
+        <input class="input" id="searchInput" placeholder="筛选当前博主推文内容" />
+        <div class="subtitle" style="display:flex;align-items:center;padding:0 4px;">这版不自动刷新，只在你手动点击刷新时请求本机后端。</div>
+      </div>
+
+      <div class="content">
+        <div class="col">
+          <div class="col-head">
+            <span>固定博主</span>
+            <span id="userCount">0 个</span>
+          </div>
+          <div class="list" id="usersList">
+            <div class="loading">正在加载博主列表...</div>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="col-head">
+            <span>最近 10 条推文</span>
+            <span id="tweetCount">0 条</span>
+          </div>
+          <div class="list" id="tweetsList">
+            <div class="empty">先选择左侧博主。</div>
+          </div>
+        </div>
+
+        <div class="col detail-pane" id="detailPane">
+          <div class="detail-empty">第三栏显示对应推文的完整内容和链接。</div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div id="statusText">就绪</div>
+        <div id="footerText">提示：如果这个页面只给你自己在本机用，API 地址保持 http://127.0.0.1:3002 即可。</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script>
+    const config = window.APP_CONFIG || {};
+    const DEFAULT_API_BASE = config.API_BASE_URL || "http://127.0.0.1:3002";
+    const DEFAULT_LIMIT = Number(config.DEFAULT_LIMIT || 10);
+
+    const appTitle = document.getElementById("appTitle");
+    const appSubtitle = document.getElementById("appSubtitle");
+    const apiBaseInput = document.getElementById("apiBaseInput");
+    const searchInput = document.getElementById("searchInput");
+    const usersList = document.getElementById("usersList");
+    const tweetsList = document.getElementById("tweetsList");
+    const detailPane = document.getElementById("detailPane");
+    const statusText = document.getElementById("statusText");
+    const userCount = document.getElementById("userCount");
+    const tweetCount = document.getElementById("tweetCount");
+    const refreshCurrentBtn = document.getElementById("refreshCurrentBtn");
+    const refreshUsersBtn = document.getElementById("refreshUsersBtn");
+
+    let users = [];
+    let selectedUser = "";
+    let tweets = [];
+    let filteredTweets = [];
+    let selectedTweetIndex = 0;
+
+    appTitle.textContent = config.APP_TITLE || "Twitter Watchlist";
+    appSubtitle.textContent = config.APP_SUBTITLE || "Vercel 前端 + 本机 twitter-cli 后端";
+    apiBaseInput.value = DEFAULT_API_BASE;
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getApiBase() {
+      return apiBaseInput.value.trim().replace(/\/$/, "");
+    }
+
+    async function apiFetch(path, options = {}) {
+      const res = await fetch(`${getApiBase()}${path}`, options);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `请求失败: ${res.status}`);
+      }
+      return data;
+    }
+
+    function renderUsers() {
+      userCount.textContent = `${users.length} 个`;
+      if (!users.length) {
+        usersList.innerHTML = '<div class="empty">没有可用博主。</div>';
+        return;
+      }
+      usersList.innerHTML = users.map((user) => `
+        <div class="user-item ${user === selectedUser ? "active" : ""}" data-user="${escapeHtml(user)}">
+          <div class="user-handle">@${escapeHtml(user)}</div>
+          <div class="user-meta">点击后加载该博主最近 ${DEFAULT_LIMIT} 条推文</div>
+        </div>
+      `).join("");
+
+      usersList.querySelectorAll(".user-item").forEach((el) => {
+        el.addEventListener("click", () => {
+          const user = el.dataset.user;
+          if (!user || user === selectedUser) return;
+          selectedUser = user;
+          renderUsers();
+          loadTweets(user);
+        });
+      });
+    }
+
+    function applyTweetFilter() {
+      const keyword = searchInput.value.trim().toLowerCase();
+      filteredTweets = tweets.filter((tweet) => {
+        if (!keyword) return true;
+        return `${tweet.name} ${tweet.handle} ${tweet.text}`.toLowerCase().includes(keyword);
+      });
+      selectedTweetIndex = 0;
+      renderTweets();
+      renderDetail();
+    }
+
+    function renderTweets() {
+      tweetCount.textContent = `${filteredTweets.length} 条`;
+      if (!selectedUser) {
+        tweetsList.innerHTML = '<div class="empty">先选择左侧博主。</div>';
+        return;
+      }
+      if (!filteredTweets.length) {
+        tweetsList.innerHTML = '<div class="empty">当前没有匹配推文。</div>';
+        return;
+      }
+      tweetsList.innerHTML = filteredTweets.map((tweet, index) => `
+        <div class="tweet-item ${index === selectedTweetIndex ? "active" : ""}" data-index="${index}">
+          <div><strong>${escapeHtml(tweet.name || tweet.handle || selectedUser)}</strong></div>
+          <div class="tweet-meta">@${escapeHtml(tweet.handle || selectedUser)} · ${escapeHtml(tweet.createdAt || "未知时间")}</div>
+          <div class="tweet-text">${escapeHtml(tweet.text || "[无文本内容]")}</div>
+        </div>
+      `).join("");
+
+      tweetsList.querySelectorAll(".tweet-item").forEach((el) => {
+        el.addEventListener("click", () => {
+          selectedTweetIndex = Number(el.dataset.index || 0);
+          renderTweets();
+          renderDetail();
+        });
+      });
+    }
+
+    function renderDetail() {
+      const tweet = filteredTweets[selectedTweetIndex];
+      if (!tweet) {
+        detailPane.innerHTML = '<div class="detail-empty">第三栏显示对应推文的完整内容和链接。</div>';
+        return;
+      }
+      detailPane.innerHTML = `
+        <div class="detail-head">
+          <div class="detail-name">${escapeHtml(tweet.name || tweet.handle || selectedUser)}</div>
+          <div class="detail-handle">@${escapeHtml(tweet.handle || selectedUser)}</div>
+          <div class="detail-time">${escapeHtml(tweet.createdAt || "未知时间")}</div>
+        </div>
+        <div class="detail-body">
+          <div class="detail-text">${escapeHtml(tweet.text || "[无文本内容]")}</div>
+          <div class="detail-actions">
+            <span class="chip">当前博主：@${escapeHtml(selectedUser)}</span>
+            <span class="chip">长度：${String((tweet.text || "").length)}</span>
+            ${tweet.url ? `<a class="link" href="${escapeHtml(tweet.url)}" target="_blank" rel="noreferrer">在 X 中打开</a>` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadUsers() {
+      statusText.textContent = "正在加载博主列表...";
+      usersList.innerHTML = '<div class="loading">正在加载博主列表...</div>';
+      try {
+        const data = await apiFetch("/api/watchlist");
+        users = Array.isArray(data.users) ? data.users : [];
+        if (!selectedUser && users.length) {
+          selectedUser = users[0];
+        } else if (selectedUser && !users.includes(selectedUser)) {
+          selectedUser = users[0] || "";
+        }
+        renderUsers();
+        statusText.textContent = "博主列表已加载";
+        if (selectedUser) {
+          await loadTweets(selectedUser);
+        }
+      } catch (error) {
+        usersList.innerHTML = `<div class="error">加载失败：${escapeHtml(error.message)}</div>`;
+        statusText.textContent = "博主列表加载失败";
+      }
+    }
+
+    async function loadTweets(username, forceRefresh = false) {
+      statusText.textContent = forceRefresh ? `正在刷新 @${username}...` : `正在加载 @${username}...`;
+      tweetsList.innerHTML = `<div class="loading">正在${forceRefresh ? "刷新" : "加载"} @${escapeHtml(username)} 的推文...</div>`;
+      detailPane.innerHTML = '<div class="detail-empty">正在加载详情...</div>';
+      try {
+        const data = forceRefresh
+          ? await apiFetch(`/api/refresh/${encodeURIComponent(username)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: DEFAULT_LIMIT }) })
+          : await apiFetch(`/api/watchlist/${encodeURIComponent(username)}/posts?limit=${DEFAULT_LIMIT}`);
+        tweets = Array.isArray(data.tweets) ? data.tweets : [];
+        filteredTweets = tweets.slice();
+        selectedTweetIndex = 0;
+        renderUsers();
+        renderTweets();
+        renderDetail();
+        statusText.textContent = forceRefresh
+          ? `@${username} 已刷新`
+          : `@${username} 已加载${data.cached ? "（缓存）" : ""}`;
+      } catch (error) {
+        tweets = [];
+        filteredTweets = [];
+        renderTweets();
+        detailPane.innerHTML = `<div class="error">加载失败：${escapeHtml(error.message)}</div>`;
+        statusText.textContent = `@${username} 加载失败`;
+      }
+    }
+
+    refreshUsersBtn.addEventListener("click", loadUsers);
+    refreshCurrentBtn.addEventListener("click", () => {
+      if (selectedUser) loadTweets(selectedUser, true);
+    });
+    searchInput.addEventListener("input", applyTweetFilter);
+
+    loadUsers();
+  </script>
+</body>
+</html>
